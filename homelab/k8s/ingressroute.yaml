@@ -26,6 +26,10 @@ metadata:
 spec:
   secretName: quirm-leopaska-tls
   dnsNames: [quirm.leopaska.xyz]
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+    rotationPolicy: Always
   issuerRef:
     name: letsencrypt-prod
     kind: ClusterIssuer
