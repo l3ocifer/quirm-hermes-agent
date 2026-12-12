@@ -6,17 +6,13 @@ on:
     paths:
       - "homelab/Dockerfile"
       - "homelab/image/**"
-      - "pyproject.toml"
-      - "uv.lock"
-      - "agent/**"
-      - "acp_adapter/**"
-      - "acp_registry/**"
-      - "gateway/**"
-      - "tools/**"
+      - ".dockerignore"
       - ".forgejo/workflows/homelab-build.yml"
   workflow_dispatch: {}
 
-# Forgejo's default for on.push cancels the previous run; queue instead.
+permissions:
+  contents: read
+
 concurrency:
   group: homelab-build-${{ github.ref }}
   cancel-in-progress: false
@@ -25,84 +21,51 @@ env:
   REGISTRY_PUBLIC: git.leopaska.xyz
   REGISTRY_INTERNAL: forgejo-http.forgejo.svc.cluster.local:3000
   IMAGE_NAME: leo/quirm-hermes-agent
+  DOCKER_HOST: tcp://172.17.0.1:2375
 
 jobs:
   build-and-push:
+    if: github.ref == 'refs/heads/main'
     runs-on: docker
-    outputs:
-      superseded: ${{ steps.head.outputs.superseded }}
-      sha: ${{ steps.head.outputs.sha }}
-
+    timeout-minutes: 90
     steps:
-      # Multi-agent landing: several agents can push to main minutes apart.
-      # Forgejo's default cancel-in-progress would kill an in-flight build;
-      # the concurrency group above queues instead. This step skips the
-      # build entirely once a newer commit has already become HEAD, so a
-      # burst of pushes costs one full build — the newest.
-      - name: Is this commit still the branch HEAD?
-        id: head
-        env:
-          REPO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare runner tools
+        run: apk add --no-cache git nodejs curl skopeo
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build the validated release and homelab overlay
         run: |
           set -eu
-          apk add --no-cache git
-          sha="$(printf '%s' "${GITHUB_SHA}" | cut -c1-7)"
-          head_now="$(git ls-remote "http://${GITHUB_ACTOR}:${REPO_TOKEN}@${REGISTRY_INTERNAL}/${GITHUB_REPOSITORY}.git" "refs/heads/${GITHUB_REF_NAME}" | cut -c1-7)"
-          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
-          if [ -n "${head_now}" ] && [ "${head_now}" != "${sha}" ]; then
-            echo "superseded=true" >> "$GITHUB_OUTPUT"
-            echo "commit ${sha} is no longer ${GITHUB_REF_NAME} HEAD (${head_now}); the newer run builds it — nothing to do here"
-          else
-            echo "superseded=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Build image and push via skopeo
-        if: steps.head.outputs.superseded != 'true'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          docker build --platform linux/amd64 --tag "${REGISTRY_PUBLIC}/${IMAGE_NAME}:${GITHUB_SHA}" --file homelab/Dockerfile .
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: refs/heads/main
+          path: main-tip
+          persist-credentials: false
+      - name: Publish the immutable image and update the fleet tag
         env:
-          # The workflow token reads the repo; package writes use the shared
-          # leo-owned PAT from Forgejo Actions secrets.
-          REPO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PACKAGE_TOKEN: ${{ secrets.FORGEJOPACKAGES }}
-          # docker:27.5.1-cli reaches the dind sidecar via the bridge gateway.
-          DOCKER_HOST: tcp://172.17.0.1:2375
-          SHORT_SHA: ${{ steps.head.outputs.sha }}
         run: |
           set -eu
-          # Push over the cluster-internal Forgejo URL to avoid public-registry
-          # chunked upload issues seen with Docker 27+.
-          apk add --no-cache git skopeo
-          # Build the exact commit the gate tested — not "branch HEAD at clone
-          # time", which under concurrent pushes could be a newer, untested tree.
-          git init -q repo
-          git -C repo fetch -q --depth 1 "http://${GITHUB_ACTOR}:${REPO_TOKEN}@${REGISTRY_INTERNAL}/${GITHUB_REPOSITORY}.git" "${GITHUB_SHA}"
-          git -C repo checkout -q FETCH_HEAD
-
-          docker build \
-            --tag "${REGISTRY_PUBLIC}/${IMAGE_NAME}:homelab" \
-            --tag "${REGISTRY_PUBLIC}/${IMAGE_NAME}:${SHORT_SHA}" \
-            --file repo/homelab/Dockerfile \
-            repo
-
-          push_tag() {
-            tag="$1"
-            archive="/tmp/${IMAGE_NAME##*/}-${tag}.tar"
-            docker save "${REGISTRY_PUBLIC}/${IMAGE_NAME}:${tag}" -o "${archive}"
-            skopeo copy --dest-tls-verify=false \
-              --dest-creds "leo:${PACKAGE_TOKEN}" \
-              "docker-archive:${archive}:${REGISTRY_PUBLIC}/${IMAGE_NAME}:${tag}" \
-              "docker://${REGISTRY_INTERNAL}/${IMAGE_NAME}:${tag}"
-            rm -f "${archive}"
-          }
-
-          # Immutable sha tag: safe to push regardless of which run finishes last.
-          push_tag "${SHORT_SHA}"
-
-          # ':homelab' is the moving tag Image Updater tracks — only stamp it
-          # while this commit is still branch HEAD, so a slower older run can
-          # never overwrite a newer run's already-deployed image.
-          head_now="$(git ls-remote "http://${GITHUB_ACTOR}:${REPO_TOKEN}@${REGISTRY_INTERNAL}/${GITHUB_REPOSITORY}.git" "refs/heads/${GITHUB_REF_NAME}" | cut -c1-7)"
-          if [ -n "${head_now}" ] && [ "${head_now}" != "${SHORT_SHA}" ]; then
-            echo "branch HEAD moved to ${head_now}; skipping :homelab stamp — the newer run will stamp its own"
-            exit 0
-          fi
-          push_tag "homelab"
+          for input in homelab/Dockerfile homelab/image .dockerignore .forgejo/workflows/homelab-build.yml; do
+            built="$(git rev-parse --verify "HEAD:$input")"
+            current="$(git -C main-tip rev-parse --verify "HEAD:$input")"
+            if [ "$built" != "$current" ]; then
+              echo "A later main revision changed the image input $input. Its workflow will publish."
+              exit 0
+            fi
+          done
+          umask 077
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          tag="${REGISTRY_PUBLIC}/${IMAGE_NAME}:${GITHUB_SHA}"
+          docker save "$tag" -o "$scratch/image.tar"
+          printf '%s' "$PACKAGE_TOKEN" | skopeo login --authfile "$scratch/auth.json" \
+            --tls-verify=false --username leo --password-stdin "$REGISTRY_INTERNAL"
+          for target in "$GITHUB_SHA" homelab; do
+            skopeo copy --authfile "$scratch/auth.json" --dest-tls-verify=false \
+              "docker-archive:$scratch/image.tar:$tag" "docker://${REGISTRY_INTERNAL}/${IMAGE_NAME}:$target"
+          done

@@ -105,7 +105,7 @@ Hermes Agent uses your Mattermost User ID to control who can interact with the b
 1. Click your **avatar** (top-left corner) → **Profile**.
 2. Your User ID is displayed in the profile dialog — click it to copy.
 
-Your User ID is a 26-character alphanumeric string like `3uo8dkh1p7g1mfk49ear5fzs5c`.
+Your User ID is a 26-character alphanumeric string like `<MATTERMOST_ACCESS_TOKEN>`.
 
 :::warning
 Your User ID is **not** your username. The username is what appears after `@` (e.g., `@alice`). The User ID is a long alphanumeric identifier that Mattermost uses internally.
@@ -142,10 +142,10 @@ Add the following to your `~/.hermes/.env` file:
 # Required
 MATTERMOST_URL=https://mm.example.com
 MATTERMOST_TOKEN=***
-MATTERMOST_ALLOWED_USERS=3uo8dkh1p7g1mfk49ear5fzs5c
+MATTERMOST_ALLOWED_USERS=<MATTERMOST_ACCESS_TOKEN>
 
 # Multiple allowed users (comma-separated)
-# MATTERMOST_ALLOWED_USERS=3uo8dkh1p7g1mfk49ear5fzs5c,8fk2jd9s0a7bncm1xqw4tp6r3e
+# MATTERMOST_ALLOWED_USERS=<MATTERMOST_ACCESS_TOKEN>,8fk2jd9s0a7bncm1xqw4tp6r3e
 
 # Optional: reply mode (thread or off, default: off)
 # MATTERMOST_REPLY_MODE=thread
@@ -192,7 +192,7 @@ Type `/sethome` in any Mattermost channel where the bot is present. That channel
 Add this to your `~/.hermes/.env`:
 
 ```bash
-MATTERMOST_HOME_CHANNEL=abc123def456ghi789jkl012mn
+MATTERMOST_HOME_CHANNEL=<MATTERMOST_ACCESS_TOKEN>
 ```
 
 Replace the ID with the actual channel ID (click the channel name → View Info → copy the ID).
@@ -234,14 +234,14 @@ Restrict the bot to a fixed set of Mattermost channels. When set, the bot **only
 ```yaml
 mattermost:
   allowed_channels:
-    - "abc123def456ghi789jkl012mno"   # #ops
+    - "<MATTERMOST_ACCESS_TOKEN>o"   # #ops
     - "xyz987uvw654rst321opq098nml"   # #incident-response
 ```
 
 Or via env var (comma-separated):
 
 ```bash
-MATTERMOST_ALLOWED_CHANNELS="abc123def456ghi789jkl012mno,xyz987uvw654rst321opq098nml"
+MATTERMOST_ALLOWED_CHANNELS="<MATTERMOST_ACCESS_TOKEN>o,xyz987uvw654rst321opq098nml"
 ```
 
 Behavior:

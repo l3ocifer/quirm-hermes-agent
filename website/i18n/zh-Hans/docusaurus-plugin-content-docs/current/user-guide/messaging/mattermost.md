@@ -105,7 +105,7 @@ Hermes Agent 使用你的 Mattermost 用户 ID 来控制谁可以与机器人交
 1. 点击左上角的**头像** → **个人资料**。
 2. 用户 ID 显示在个人资料对话框中——点击即可复制。
 
-你的用户 ID 是一个 26 位字母数字字符串，例如 `3uo8dkh1p7g1mfk49ear5fzs5c`。
+你的用户 ID 是一个 26 位字母数字字符串，例如 `<MATTERMOST_ACCESS_TOKEN>`。
 
 :::warning
 你的用户 ID **不是**你的用户名。用户名是 `@` 后面显示的内容（例如 `@alice`）。用户 ID 是 Mattermost 内部使用的长字母数字标识符。
@@ -142,10 +142,10 @@ hermes gateway setup
 # 必填
 MATTERMOST_URL=https://mm.example.com
 MATTERMOST_TOKEN=***
-MATTERMOST_ALLOWED_USERS=3uo8dkh1p7g1mfk49ear5fzs5c
+MATTERMOST_ALLOWED_USERS=<MATTERMOST_ACCESS_TOKEN>
 
 # 多个允许的用户（逗号分隔）
-# MATTERMOST_ALLOWED_USERS=3uo8dkh1p7g1mfk49ear5fzs5c,8fk2jd9s0a7bncm1xqw4tp6r3e
+# MATTERMOST_ALLOWED_USERS=<MATTERMOST_ACCESS_TOKEN>,8fk2jd9s0a7bncm1xqw4tp6r3e
 
 # 可选：回复模式（thread 或 off，默认：off）
 # MATTERMOST_REPLY_MODE=thread
@@ -192,7 +192,7 @@ hermes gateway
 在你的 `~/.hermes/.env` 中添加：
 
 ```bash
-MATTERMOST_HOME_CHANNEL=abc123def456ghi789jkl012mn
+MATTERMOST_HOME_CHANNEL=<MATTERMOST_ACCESS_TOKEN>
 ```
 
 将 ID 替换为实际的频道 ID（点击频道名称 → 查看信息 → 复制 ID）。
@@ -234,14 +234,14 @@ MATTERMOST_REPLY_MODE=thread
 ```yaml
 mattermost:
   allowed_channels:
-    - "abc123def456ghi789jkl012mno"   # #ops
+    - "<MATTERMOST_ACCESS_TOKEN>o"   # #ops
     - "xyz987uvw654rst321opq098nml"   # #incident-response
 ```
 
 或通过环境变量设置（逗号分隔）：
 
 ```bash
-MATTERMOST_ALLOWED_CHANNELS="abc123def456ghi789jkl012mno,xyz987uvw654rst321opq098nml"
+MATTERMOST_ALLOWED_CHANNELS="<MATTERMOST_ACCESS_TOKEN>o,xyz987uvw654rst321opq098nml"
 ```
 
 行为说明：

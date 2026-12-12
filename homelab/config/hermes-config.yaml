@@ -1,25 +1,9 @@
-# Quirm's Hermes inference configuration. Routes through the
-# in-cluster LiteLLM proxy (inference namespace) which fronts the
-# vLLM, embedding, and rerank services running on the homelab GPUs.
-#
-# Default model: `long` — vllm-long on alef (RTX 3090),
-# Qwen3.5-9B-AWQ + DeltaNet, 262 K input ctx. Smaller-but-fast and
-# satisfies Hermes-Agent's hard ≥64 K context floor enforced in
-# run_agent.py L2020 (vllm-chat's 20 K ctx hits this and crashes the
-# agent loop).  `chat` (20 K, 27B) and `agent-quality` (65 K, GLM-5.3)
-# remain opt-in per-cron-task in hermes.toml via `model = "chat"` /
-# `model = "agent-quality"`.  Hermes' compressor uses the active model's
-# context_length below, so per-task overrides automatically get the
-# right window.
-# 2026-09-12 paradigm: `frontier` renamed to `agent-quality` below --
-# `frontier` is no longer in this agent's LiteLLM key allowlist;
-# SOTA/frontier subscriptions now orchestrate only.
-
+# Keep inference on the dedicated worker GPU. The gateway's protected worker
+# alias has no cloud or house-chat fallback. Commission the existing agent key
+# for this alias and verify attribution before increasing replicas.
 model:
-  # 2026-05-12: vllm-long hanging (120s timeouts). Temporary chat default;
-  # litellm fallback routes overflow back to long when it recovers.
-  default: chat
-  provider: litellm
+  default: worker-thebeast-private-agent
+  provider: custom:litellm
   context_length: 65536
 
 providers:
@@ -28,34 +12,11 @@ providers:
     base_url: http://litellm.inference.svc.cluster.local:4000/v1
     key_env: LITELLM_API_KEY
     api_mode: chat_completions
-    default_model: chat
-    context_length: 65536
     models:
-      chat:
-        # vllm-chat (thebeast / RTX 3090Ti) — Qwen3.6 27B AWQ INT4.
-        # Actual served context is 20 K (LiteLLM
-        # `chat.model_info.max_input_tokens=20480`).  We DELIBERATELY
-        # lie to Hermes here and report 65 K to satisfy its hard
-        # ≥64 K floor (run_agent.py L2020) — otherwise a task that
-        # opts into `model = "chat"` via hermes.toml crashes the
-        # AIAgent init.  The 40-litellm-config.yaml fallback
-        # `chat: ["long"]` catches any prompt that actually
-        # overflows the real 20 K window and re-routes to vllm-long,
-        # so the lie is safe in practice.  Drop back to 20480 once
-        # the fleet default is on a 64 K+ model (Qwen3.6-35B-A3B on
-        # alef, in progress as of 2026-05-12).
+      worker-thebeast-private-agent:
         context_length: 65536
-      long:
-        # vllm-long (alef / RTX 3090) — Qwen3.5 9B AWQ + DeltaNet.
-        # Native 262 K context. Use for big synthesis / long sessions.
-        context_length: 262144
-      agent-quality:
-        # 2026-09-12 paradigm: was `frontier` (llamacpp-blade-frontier,
-        # Qwen3-Coder 480B). Now CheaperInference GLM-5.3 via LiteLLM
-        # `agent-quality` (thinking on). Capped at 64 K ctx to keep KV in
-        # headroom; mirrors LiteLLM `agent-quality.model_info.max_input_tokens`.
-        # Already ≥64 K so no Hermes-floor lie needed.
-        context_length: 65536
+
+fallback_providers: []
 
 # ── Autonomous dispatch→write_file path (mission deliverables) ──────────
 # 2026-06-25: Root the agent's tool working dir at Quirm's Logseq graph so a
@@ -91,3 +52,7 @@ tool_loop_guardrails:
     exact_failure: 4
     same_tool_failure: 6
     idempotent_no_progress: 4
+
+# Do not start upstream background Kanban workers when the gateway is commissioned.
+kanban:
+  dispatch_in_gateway: false

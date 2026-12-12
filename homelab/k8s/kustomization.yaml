@@ -14,7 +14,7 @@ resources:
   - ingressroute.yaml
   - deployment.yaml
   - bench/        # Karpathy-style benchmark loop (schema job + runner + proposer)
-  - cron-reconcile-job.yaml
+  # cron-reconcile-job.yaml stays out of Argo sync while the agent is suspended.
 
 configMapGenerator:
   - name: quirm-persona

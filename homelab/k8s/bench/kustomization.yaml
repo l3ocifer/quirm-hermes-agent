@@ -15,7 +15,7 @@ kind: Kustomization
 namespace: agents-shared
 
 resources:
-  - schema-job.yaml
+  # schema-job.yaml stays out of Argo sync while the benchmark loop is suspended.
   - cronjobs.yaml
 
 # Generate the script ConfigMap from the canonical Python sources.
